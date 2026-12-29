@@ -28,7 +28,7 @@ except ImportError:
     FeedbackLoop = None
 
 try:
-    from dashboard.llm_summarizer import ThreatSummarizer
+    from dashboard.threat_summarizer import ThreatSummarizer
 except ImportError:
     ThreatSummarizer = None
 
@@ -531,14 +531,14 @@ if nav_selection == "Overview & Triage":
         visible_cols = [c for c in display_mapping.keys() if c in df_feed.columns]
         st.dataframe(df_feed[visible_cols].rename(columns=display_mapping).head(15), use_container_width=True)
 
-        # GenAI Threat Summary Section
+        # Local threat summary section
         st.markdown("---")
-        st.markdown("#### Automated Threat Intelligence Briefing")
+        st.markdown("#### Automated Threat Summary")
         
         col_ai1, col_ai2 = st.columns([1, 4])
         with col_ai1:
-            if st.button("Generate Briefing", use_container_width=True):
-                with st.spinner("Compiling incident intelligence..."):
+            if st.button("Generate Summary", use_container_width=True):
+                with st.spinner("Compiling incident summary..."):
                     if ThreatSummarizer:
                         summarizer = ThreatSummarizer()
                         report = summarizer.generate_summary(alerts)

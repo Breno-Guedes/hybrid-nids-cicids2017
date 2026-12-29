@@ -1,5 +1,5 @@
 # ============================================================
-# AI-BASED NIDS — Python Dependencies
+# NIDS_CICIDS2017_SBRC_2027 — Python Dependencies
 # Install with: pip install -r requirements.txt
 # ============================================================
 
@@ -28,10 +28,6 @@ streamlit>=1.25.0
 plotly>=5.14.0
 matplotlib>=3.7.0
 seaborn>=0.12.0
-
-# ── LLM / NLP (Optional — Threat Summarizer) ────────────────
-transformers>=4.30.0
-openai>=1.0.0              # Optional: GPT-4 summarization
 
 # ── Async & Caching ─────────────────────────────────────────
 aiofiles>=23.0.0           # Async alert file logging

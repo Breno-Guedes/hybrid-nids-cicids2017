@@ -1,32 +1,23 @@
-# AI-BASED NIDS
+# NIDS_CICIDS2017_SBRC_2027
 
-Sistema híbrido de detecção de intrusão de redes (NIDS) para flows compatíveis
-com o CIC-IDS2017. O projeto combina classificação supervisionada, detecção
-não supervisionada de anomalias e regras determinísticas associadas ao MITRE
-ATT&CK. A saída é um score de risco entre 0 e 100, adequado para triagem em
-um SOC.
+Projeto de detecção de intrusão em redes com dados CIC-IDS2017. O repositório reúne um pipeline de treinamento, componentes de análise de flows, regras de detecção, fusão de sinais e um dashboard.
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    A[Scapy / PCAP] --> B[Extração de flow]
-    B --> C[Alinhamento + MinMaxScaler]
-    C --> D[CNN, LSTM, Transformer]
-    C --> E[XGBoost, LightGBM]
-    C --> F[Autoencoder, VAE, Isolation Forest]
-    B --> G[Rule Engine + MITRE ATT&CK]
-    D --> H[Fusion Engine]
-    E --> H
-    F --> H
-    G --> H
-    H --> I[Dashboard Streamlit / alertas]
+    A[Pacotes / PCAP] --> B[Extração de flows]
+    B --> C[Alinhamento e normalização]
+    C --> D[Modelos supervisionados]
+    C --> E[Modelos de anomalia]
+    B --> F[Regras de detecção]
+    D --> G[Fusion Engine]
+    E --> G
+    F --> G
+    G --> H[Dashboard e alertas]
 ```
 
-O `FlowFeatureExtractor` transforma pacotes em atributos estatísticos. O
-`FeatureAligner` mantém a mesma ordem das 70 colunas do benchmark. O motor de
-fusão normaliza cada contribuição para `[0, 1]`, aplica override para regras
-determinísticas de alta confiança e limita o resultado final a 100.
+`feature_extractor/` calcula atributos de flows, `data_pipeline/` carrega e alinha os dados, e `fusion_engine/` combina as contribuições dos detectores e as regras.
 
 ## Modelos disponíveis
 
@@ -51,69 +42,75 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-No Windows, a captura ao vivo requer Npcap. Para executar apenas análise de
-PCAP, não é necessário configurar uma interface de captura.
+## Dados
 
-## Treinamento local
+O benchmark local fica em `dataset/CIC-IDS2017/`. O diretório contém arquivos Parquet do CIC-IDS2017. O notebook do experimento e o treinamento local usam esse conjunto de dados.
 
-O dataset existente em `dataset/CIC-IDS2017/` é preservado. Caso seja
-necessário obter outras fontes, use o gerenciador de datasets sem colocar
-tokens ou arquivos de credenciais no repositório.
+## Notebook do experimento
+
+O experimento está em [`NIDS_CICIDS2017_SBRC_2027.ipynb`](NIDS_CICIDS2017_SBRC_2027.ipynb). É o ponto de entrada do experimento, ele carrega o código e os dados do projeto, treina e avalia os modelos e grava os resultados em `models/`, `artifacts/` e `reports/`. 
+
+### No Google Colab
+
+Abra o notebook no Colab e execute as células em ordem. A primeira célula clona o repositório e muda para a pasta do projeto em `/content/`. As células seguintes localizam o código e o dataset em `dataset/CIC-IDS2017/` e instalam as dependências ausentes quando necessário. O Colab precisa ter acesso à internet para clonar o repositório e instalar pacotes.
+
+### Na máquina local
+
+Abra o notebook a partir deste repositório, com o ambiente Python configurado conforme a seção de instalação. A primeira célula contém comandos específicos do Colab (`/content`); pule essa célula ao executar localmente. A partir da célula seguinte, o notebook encontra a raiz do projeto e usa os arquivos locais, inclusive `dataset/CIC-IDS2017/`.
+
+O treinamento completo pode levar tempo e consumir bastante memória, pois usa os arquivos do dataset e treina vários modelos. Para uma execução reduzida, altere `MODO_RAPIDO = True` na seção de parâmetros do notebook.
+
+Para conferir o formato e a sintaxe das células sem executar o treinamento:
+
+```powershell
+python test_notebook_execution.py
+```
+
+## Diretório `models/`
+
+Este diretório contém código de arquitetura e treinamento, notebooks auxiliares e o limiar salvo para o autoencoder:
+
+```text
+models/
+├── architectures.py             # registro e construtores dos modelos
+├── retrain_pipeline.py          # pipeline de retreinamento
+├── train_local.py               # treinamento local do pipeline
+├── train_supervised_dl.ipynb    # notebook de treinamento supervisionado
+└── autoencoder/
+    ├── threshold.txt            # limiar salvo do autoencoder
+    └── train_autoencoder.ipynb  # notebook de treinamento do autoencoder
+```
+
+Para iniciar o treinamento local:
 
 ```powershell
 python models\train_local.py
 ```
 
-O pipeline carrega CSV/Parquet, alinha as colunas, ajusta o scaler e treina os
-classificadores supervisionados. Em seguida usa somente amostras benignas
-para o Autoencoder, o VAE e o Isolation Forest. Os artefatos são gravados em
-`models/`, incluindo:
+## Detector e dashboard
 
-```text
-models/
-├── cnn_model.h5
-├── scaler.joblib
-├── gradient_boosting/
-│   ├── xgboost.joblib
-│   └── lightgbm.joblib
-├── autoencoder/{autoencoder.h5,threshold.txt}
-├── vae/{vae.h5,threshold.txt}
-├── isolation_forest/isolation_forest.joblib
-├── lstm/lstm_model.h5
-└── transformer/transformer_model.h5
-```
+O dashboard Streamlit é uma interface operacional separada do experimento do notebook. Ele exibe os alertas do detector em tempo real e permite registrar feedback. O detector grava os alertas em `dashboard/alerts.json`, por isso essa pasta também é usada pelo fluxo de detecção. O dashboard não é necessário para executar o experimento offline no notebook.
 
-XGBoost e LightGBM são dependências opcionais em tempo de execução: se uma
-delas não estiver disponível, o treinamento informa a ausência e mantém os
-demais modelos.
-
-## Inferência e dashboard
-
-Para captura local de tráfego:
+Para iniciar o detector:
 
 ```powershell
 python realtime_detector\detector.py
 ```
 
-Para abrir o console do SOC:
+Para abrir o dashboard:
 
 ```powershell
 streamlit run dashboard\app.py
 ```
 
-O detector agrupa pacotes em flows, calcula as regras, executa todos os
-artefatos encontrados e envia as contribuições ao `FusionEngine`. Os níveis
-de alerta permanecem `Low`, `Medium`, `High` e `Critical`; os status internos
-continuam `Normal`, `Suspicious` e `Malicious/Attack`.
-
-## Estrutura principal
+## Estrutura do projeto
 
 ```text
-data_pipeline/       carregamento, alinhamento e normalização
-feature_extractor/   atributos estatísticos de flows
-fusion_engine/       fusão, regras e feedback de analistas
-models/               registro, treinamento e artefatos
-realtime_detector/   captura e inferência local
-dashboard/            console Streamlit
-dataset/CIC-IDS2017/ benchmark local
+dashboard/            aplicação Streamlit
+data_pipeline/        carregamento e alinhamento de dados
+dataset/CIC-IDS2017/  arquivos do benchmark CIC-IDS2017
+feature_extractor/    extração de atributos de flows
+fusion_engine/        fusão de sinais, regras e feedback
+models/               arquiteturas e rotinas de treinamento
+realtime_detector/    detecção em tempo real
 ```
